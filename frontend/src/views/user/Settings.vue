@@ -74,6 +74,10 @@ const navigationItems = computed(() => {
 			routeName: 'user.settings.mcp',
 		},
 		{
+			title: 'WhatsApp',
+			routeName: 'user.settings.whatsapp',
+		},
+		{
 			title: t('user.settings.feeds.title'),
 			routeName: 'user.settings.feeds',
 		},

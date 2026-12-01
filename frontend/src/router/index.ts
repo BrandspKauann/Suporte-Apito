@@ -125,6 +125,11 @@ const router = createRouter({
 					component: () => import('@/views/user/settings/Mcp.vue'),
 				},
 				{
+					path: '/user/settings/whatsapp',
+					name: 'user.settings.whatsapp',
+					component: () => import('@/views/user/settings/WhatsApp.vue'),
+				},
+				{
 					path: '/user/settings/data-export',
 					name: 'user.settings.data-export',
 					component: () => import('@/views/user/settings/DataExport.vue'),

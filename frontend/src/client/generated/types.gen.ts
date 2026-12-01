@@ -2269,6 +2269,29 @@ export type Subscription = {
     readonly id?: number;
 };
 
+export type SupportWhatsAppOutputBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Temporary code displayed only after an explicit pairing request.
+     */
+    code?: string;
+    state?: 'connected' | 'disconnected' | 'pairing';
+};
+
+export type SupportWhatsAppPairInputBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * International phone number with country and area codes.
+     */
+    phone: string;
+};
+
 export type Totp = {
     /**
      * A URL to the JSON Schema for this object.
@@ -5081,6 +5104,21 @@ export type SavedFilterReadBodyWritable = {
      * The title of the filter.
      */
     title?: string;
+};
+
+export type SupportWhatsAppOutputBodyWritable = {
+    /**
+     * Temporary code displayed only after an explicit pairing request.
+     */
+    code?: string;
+    state?: 'connected' | 'disconnected' | 'pairing';
+};
+
+export type SupportWhatsAppPairInputBodyWritable = {
+    /**
+     * International phone number with country and area codes.
+     */
+    phone: string;
 };
 
 export type TaskWritable = {
@@ -9709,6 +9747,56 @@ export type SubscriptionsCreateResponses = {
 };
 
 export type SubscriptionsCreateResponse = SubscriptionsCreateResponses[keyof SubscriptionsCreateResponses];
+
+export type SupportWhatsappStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/support/whatsapp';
+};
+
+export type SupportWhatsappStatusErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type SupportWhatsappStatusError = SupportWhatsappStatusErrors[keyof SupportWhatsappStatusErrors];
+
+export type SupportWhatsappStatusResponses = {
+    /**
+     * OK
+     */
+    200: SupportWhatsAppOutputBody;
+};
+
+export type SupportWhatsappStatusResponse = SupportWhatsappStatusResponses[keyof SupportWhatsappStatusResponses];
+
+export type SupportWhatsappPairData = {
+    body: SupportWhatsAppPairInputBodyWritable;
+    path?: never;
+    query?: never;
+    url: '/support/whatsapp/pair';
+};
+
+export type SupportWhatsappPairErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type SupportWhatsappPairError = SupportWhatsappPairErrors[keyof SupportWhatsappPairErrors];
+
+export type SupportWhatsappPairResponses = {
+    /**
+     * OK
+     */
+    200: SupportWhatsAppOutputBody;
+};
+
+export type SupportWhatsappPairResponse = SupportWhatsappPairResponses[keyof SupportWhatsappPairResponses];
 
 export type TasksListData = {
     body?: never;
