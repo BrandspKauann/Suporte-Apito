@@ -13,6 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"code.vikunja.io/api/pkg/modules/auth"
+	"code.vikunja.io/api/pkg/modules/humabridge"
+
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -30,12 +33,7 @@ var (
 	supportWhatsAppLastPair time.Time
 )
 
-type supportWhatsAppViewer struct {
-	Authorization string `header:"Authorization" hidden:"true"`
-}
-
 type supportWhatsAppPairInput struct {
-	supportWhatsAppViewer
 	Body struct {
 		Phone string `json:"phone" required:"true" maxLength:"16" doc:"International phone number with country and area codes."`
 	}
@@ -71,13 +69,13 @@ func init() {
 	})
 }
 
-func supportWhatsAppAccess(ctx context.Context, header string) (string, error) {
-	actor, err := authFromCtx(ctx)
-	if err != nil {
-		return "", err
+func supportWhatsAppAccess(ctx context.Context) (string, error) {
+	request := humabridge.EchoContextFrom(ctx)
+	if request == nil {
+		return "", huma.Error401Unauthorized("Entre no Central Suporte para continuar.")
 	}
 	operator, _ := strconv.ParseInt(os.Getenv("APITO_WHATSAPP_OPERATOR_ID"), 10, 64)
-	if operator <= 0 || actor.GetID() != operator || !strings.HasPrefix(header, "Bearer eyJ") {
+	if operator <= 0 || auth.SessionUserIDFromContext(request) != operator {
 		return "", huma.Error403Forbidden("Pareamento disponível para o responsável pelo WhatsApp do Central Suporte.")
 	}
 	key := os.Getenv("APITO_WHATSAPP_INSTANCE_TOKEN")
@@ -129,8 +127,8 @@ func supportWhatsAppState(ctx context.Context, key string) (string, error) {
 	}
 }
 
-func supportWhatsAppStatus(ctx context.Context, input *supportWhatsAppViewer) (*supportWhatsAppOutput, error) {
-	key, err := supportWhatsAppAccess(ctx, input.Authorization)
+func supportWhatsAppStatus(ctx context.Context, _ *struct{}) (*supportWhatsAppOutput, error) {
+	key, err := supportWhatsAppAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +140,7 @@ func supportWhatsAppStatus(ctx context.Context, input *supportWhatsAppViewer) (*
 }
 
 func supportWhatsAppPair(ctx context.Context, input *supportWhatsAppPairInput) (*supportWhatsAppOutput, error) {
-	key, err := supportWhatsAppAccess(ctx, input.Authorization)
+	key, err := supportWhatsAppAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
