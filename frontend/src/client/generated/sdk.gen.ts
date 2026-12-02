@@ -2457,7 +2457,7 @@ export const supportWhatsappStatus = <ThrowOnError extends boolean = true>(optio
 });
 
 /**
- * Request a temporary phone pairing code
+ * Request a temporary WhatsApp pairing code or QR code
  */
 export const supportWhatsappPair = <ThrowOnError extends boolean = true>(options: Options<SupportWhatsappPairData, ThrowOnError>): RequestResult<SupportWhatsappPairResponses, SupportWhatsappPairErrors, ThrowOnError> => (options.client ?? client).post<SupportWhatsappPairResponses, SupportWhatsappPairErrors, ThrowOnError>({
     security: [{

@@ -1,8 +1,11 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image/png"
 	"io"
 	"net/http"
 	"net/url"
@@ -21,6 +24,7 @@ import (
 
 const supportWhatsAppProvider = "https://evolution.apitodemestre.com.br"
 const supportWhatsAppInstance = "central-suporte-apito"
+const supportWhatsAppQRPrefix = "data:image/png;base64,"
 
 var (
 	supportWhatsAppPhone  = regexp.MustCompile(`^[1-9][0-9]{7,14}$`)
@@ -35,7 +39,7 @@ var (
 
 type supportWhatsAppPairInput struct {
 	Body struct {
-		Phone string `json:"phone" required:"true" maxLength:"16" doc:"International phone number with country and area codes."`
+		Phone string `json:"phone,omitempty" maxLength:"16" doc:"International phone number with country and area codes. Omit to request a QR code."`
 	}
 }
 
@@ -44,6 +48,7 @@ type supportWhatsAppOutput struct {
 	Body         struct {
 		State string `json:"state" enum:"connected,disconnected,pairing"`
 		Code  string `json:"code,omitempty" doc:"Temporary code displayed only after an explicit pairing request."`
+		QR    string `json:"qr,omitempty" doc:"Temporary QR code as a PNG data URL, available only after requesting QR pairing."`
 	}
 }
 
@@ -52,6 +57,7 @@ type supportWhatsAppProviderResponse struct {
 		State string `json:"state"`
 	} `json:"instance"`
 	PairingCode string `json:"pairingCode"`
+	Base64      string `json:"base64"`
 }
 
 func init() {
@@ -63,7 +69,7 @@ func init() {
 		}, supportWhatsAppStatus)
 		Register(api, huma.Operation{
 			OperationID: "support-whatsapp-pair", Method: http.MethodPost, Path: "/support/whatsapp/pair",
-			Summary: "Request a temporary phone pairing code", DefaultStatus: http.StatusOK,
+			Summary: "Request a temporary WhatsApp pairing code or QR code", DefaultStatus: http.StatusOK,
 			Security: []map[string][]string{{"JWTKeyAuth": {}}},
 		}, supportWhatsAppPair)
 	})
@@ -110,6 +116,26 @@ func supportWhatsAppResponse(state, code string) *supportWhatsAppOutput {
 	return response
 }
 
+func supportWhatsAppQRImage(value string) string {
+	// Limit both the compressed payload and the number of pixels before decoding.
+	encoded := strings.TrimPrefix(value, supportWhatsAppQRPrefix)
+	if len(encoded) > base64.StdEncoding.EncodedLen(256<<10) {
+		return ""
+	}
+	data, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil {
+		return ""
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width <= 0 || config.Width != config.Height || config.Width > 2048 {
+		return ""
+	}
+	if _, err = png.Decode(bytes.NewReader(data)); err != nil {
+		return ""
+	}
+	return supportWhatsAppQRPrefix + base64.StdEncoding.EncodeToString(data)
+}
+
 func supportWhatsAppState(ctx context.Context, key string) (string, error) {
 	upstream, err := supportWhatsAppProviderCall(ctx, key, "/instance/connectionState/"+supportWhatsAppInstance)
 	if err != nil {
@@ -144,9 +170,14 @@ func supportWhatsAppPair(ctx context.Context, input *supportWhatsAppPairInput) (
 	if err != nil {
 		return nil, err
 	}
-	phone := strings.TrimPrefix(strings.TrimSpace(input.Body.Phone), "+")
-	if !supportWhatsAppPhone.MatchString(phone) {
-		return nil, huma.Error400BadRequest("Informe o número com DDI e DDD, somente com dígitos.")
+	inputPhone := strings.TrimSpace(input.Body.Phone)
+	path := "/instance/connect/" + supportWhatsAppInstance
+	if inputPhone != "" {
+		phone := strings.TrimPrefix(inputPhone, "+")
+		if !supportWhatsAppPhone.MatchString(phone) {
+			return nil, huma.Error400BadRequest("Informe o número com DDI e DDD, somente com dígitos.")
+		}
+		path += "?number=" + url.QueryEscape(phone)
 	}
 	supportWhatsAppPairLock.Lock()
 	if time.Since(supportWhatsAppLastPair) < 5*time.Second {
@@ -162,9 +193,30 @@ func supportWhatsAppPair(ctx context.Context, input *supportWhatsAppPairInput) (
 	if state == "connected" {
 		return supportWhatsAppResponse(state, ""), nil
 	}
-	result, err := supportWhatsAppProviderCall(ctx, key, "/instance/connect/"+supportWhatsAppInstance+"?number="+url.QueryEscape(phone))
+	result, err := supportWhatsAppProviderCall(ctx, key, path)
 	if err != nil {
-		return nil, huma.Error502BadGateway("Não consegui solicitar o código ao WhatsApp. Tente novamente.")
+		return nil, huma.Error502BadGateway("Não consegui iniciar o pareamento com o WhatsApp. Tente novamente.")
+	}
+	if inputPhone == "" && result.Base64 == "" && result.Instance.State != "open" {
+		// The initial response can precede the provider's first QR image.
+		select {
+		case <-ctx.Done():
+		case <-time.After(1500 * time.Millisecond):
+			retryContext, cancel := context.WithTimeout(ctx, 3*time.Second)
+			retry, retryErr := supportWhatsAppProviderCall(retryContext, key, path)
+			cancel()
+			if retryErr == nil {
+				result = retry
+			}
+		}
+	}
+	if result.Instance.State == "open" {
+		return supportWhatsAppResponse("connected", ""), nil
+	}
+	if inputPhone == "" {
+		response := supportWhatsAppResponse("pairing", "")
+		response.Body.QR = supportWhatsAppQRImage(result.Base64)
+		return response, nil
 	}
 	code := strings.ReplaceAll(strings.ToUpper(result.PairingCode), "-", "")
 	if supportWhatsAppCode.MatchString(code) {

@@ -2278,6 +2278,10 @@ export type SupportWhatsAppOutputBody = {
      * Temporary code displayed only after an explicit pairing request.
      */
     code?: string;
+    /**
+     * Temporary QR code as a PNG data URL, available only after requesting QR pairing.
+     */
+    qr?: string;
     state?: 'connected' | 'disconnected' | 'pairing';
 };
 
@@ -2287,9 +2291,9 @@ export type SupportWhatsAppPairInputBody = {
      */
     readonly $schema?: string;
     /**
-     * International phone number with country and area codes.
+     * International phone number with country and area codes. Omit to request a QR code.
      */
-    phone: string;
+    phone?: string;
 };
 
 export type Totp = {
@@ -5111,14 +5115,18 @@ export type SupportWhatsAppOutputBodyWritable = {
      * Temporary code displayed only after an explicit pairing request.
      */
     code?: string;
+    /**
+     * Temporary QR code as a PNG data URL, available only after requesting QR pairing.
+     */
+    qr?: string;
     state?: 'connected' | 'disconnected' | 'pairing';
 };
 
 export type SupportWhatsAppPairInputBodyWritable = {
     /**
-     * International phone number with country and area codes.
+     * International phone number with country and area codes. Omit to request a QR code.
      */
-    phone: string;
+    phone?: string;
 };
 
 export type TaskWritable = {

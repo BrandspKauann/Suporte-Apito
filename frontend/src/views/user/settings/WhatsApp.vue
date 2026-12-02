@@ -19,10 +19,33 @@
 			WhatsApp conectado ao Central Suporte.
 		</p>
 		<template v-else>
-			<p>Informe o número do WhatsApp que deseja conectar ao Central Suporte.</p>
+			<XButton
+				type="button"
+				:disabled="pair.isPending.value"
+				:loading="pair.isPending.value && pairingWithQr"
+				@click="requestPairing(true)"
+			>
+				{{ qr ? 'Gerar novo QR code' : 'Gerar QR code' }}
+			</XButton>
+			<template v-if="qr">
+				<p class="mt-4">
+					No WhatsApp do celular, abra <strong>Aparelhos conectados</strong>, toque em
+					<strong>Conectar um aparelho</strong> e escaneie o QR code.
+				</p>
+				<img
+					class="mt-3"
+					:src="qr"
+					alt="QR code temporário para conectar seu WhatsApp"
+					width="240"
+					height="240"
+				>
+			</template>
+			<p class="mt-4">
+				Você também pode conectar com um código por número de telefone.
+			</p>
 			<form
 				class="mt-4"
-				@submit.prevent="requestCode"
+				@submit.prevent="requestPairing(false)"
 			>
 				<label
 					class="label"
@@ -41,7 +64,9 @@
 				<XButton
 					class="mt-4"
 					type="submit"
-					:loading="pair.isPending.value"
+					variant="secondary"
+					:disabled="pair.isPending.value"
+					:loading="pair.isPending.value && !pairingWithQr"
 				>
 					Gerar código de pareamento
 				</XButton>
@@ -79,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref} from 'vue'
+import {computed, onScopeDispose, ref, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
 import {supportWhatsAppQuery, useSupportWhatsAppPair} from '@/client/queries/supportWhatsApp'
 import {isRequestContextAbort} from '@/client/requestContext'
@@ -87,39 +112,85 @@ import {useTitle} from '@/composables/useTitle'
 
 useTitle(() => 'WhatsApp do Central Suporte')
 
-const connection = useQuery(supportWhatsAppQuery())
-const pair = useSupportWhatsAppPair()
+const qr = ref('')
 const phone = ref('')
 const code = ref('')
 const feedback = ref('')
+const pairingWithQr = ref(false)
+const connection = useQuery(computed(() => ({
+	...supportWhatsAppQuery(),
+	refetchInterval: qr.value ? 4_000 : false,
+})))
+const pair = useSupportWhatsAppPair()
+let qrTimer: ReturnType<typeof setTimeout> | undefined
+let active = true
 
 function message(error: unknown) {
 	return error instanceof Error ? error.message : 'Não foi possível acessar a conexão do WhatsApp.'
 }
 
-async function refresh() {
-	const result = await connection.refetch()
-	if (result.data?.state === 'connected') {
-		code.value = ''
-		feedback.value = ''
-	}
+function clearPairing() {
+	clearTimeout(qrTimer)
+	qr.value = ''
+	code.value = ''
 }
 
-async function requestCode() {
+watch(() => connection.data.value?.state, state => {
+	if (state === 'connected') {
+		clearPairing()
+		feedback.value = ''
+	}
+})
+
+watch(() => connection.isError.value, failed => {
+	if (failed) clearPairing()
+})
+
+onScopeDispose(() => {
+	active = false
+	clearPairing()
+})
+
+function refresh() {
+	return connection.refetch()
+}
+
+async function requestPairing(withQr: boolean) {
 	if (pair.isPending.value) return
-	code.value = ''
+	const digits = phone.value.trim().replace(/[\s()+-]/g, '')
+	if (!withQr && !digits) {
+		feedback.value = 'Informe o número com DDI e DDD.'
+		return
+	}
+	clearPairing()
 	feedback.value = ''
+	pairingWithQr.value = withQr
 	try {
-		const digits = phone.value.trim().replace(/[\s()+-]/g, '')
-		const result = await pair.mutateAsync(digits)
-		if (result?.state === 'connected') {
+		const result = await pair.mutateAsync(withQr ? undefined : digits)
+		if (!active) return
+		if (result?.state === 'connected' || connection.data.value?.state === 'connected') {
 			await refresh()
+			return
+		}
+		if (withQr) {
+			const image = result?.qr
+			if (!image || image.length > 256_000 || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(image)) {
+				feedback.value = 'O QR code ainda não está disponível. Aguarde alguns segundos e solicite outro.'
+				return
+			}
+			qr.value = image
+			qrTimer = setTimeout(() => {
+				qr.value = ''
+				feedback.value = 'O QR code expirou. Gere outro para continuar.'
+			}, 30_000)
 			return
 		}
 		code.value = result?.code ?? ''
 		if (!code.value) feedback.value = 'O WhatsApp está preparando a conexão. Aguarde alguns segundos e solicite o código novamente.'
 	} catch (error) {
-		if (!isRequestContextAbort(error)) feedback.value = message(error)
+		if (active && !isRequestContextAbort(error)) feedback.value = message(error)
+	} finally {
+		pair.reset()
 	}
 }
 </script>

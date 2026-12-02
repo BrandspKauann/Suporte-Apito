@@ -12,8 +12,13 @@ export function supportWhatsAppQuery() {
 }
 
 export function useSupportWhatsAppPair() {
-	return useMutation(contextMutationOptions({
-		mutationFn: async (phone: string) => (await supportWhatsappPair({body: {phone}})).data,
-		toastError: () => false,
-	}))
+	return useMutation({
+		...contextMutationOptions({
+			mutationFn: async (phone: string | undefined) => (await supportWhatsappPair({
+				body: phone === undefined ? {} : {phone},
+			})).data,
+			toastError: () => false,
+		}),
+		gcTime: 0,
+	})
 }
